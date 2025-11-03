@@ -1,0 +1,81 @@
+# # Docker Composeのバージョンを指定
+# version: '3'
+
+# このファイルで定義するサービス群を定義
+services:
+  # アプリケーションサービス(Railsアプリ)の定義
+  app:
+    # Dockerイメージのビルド設定
+    build:
+      # Dockerfileを探すディレクトリ
+      context: .
+      # 使用するDockerfileのファイル名（開発環境用）
+      dockerfile: "Dockerfile.dev"
+    # コンテナの起動時に標準入力を開いたままにする（対話モードで起動）
+    stdin_open: true
+    # コンテナの起動時にターミナルを開いたままにする（対話モードで起動）
+    tty: true
+    # コンテナのポートフォワーディング設定（ホストの3000番ポートをコンテナのコンテナの3000番ポートに転送）
+    ports:
+      - 3000:3000
+    # コンテナの起動時に実行するコマンド
+    command: /bin/sh -c "bundle install && rm -f tmp/pids/server.pid && bin/rails s -b 0.0.0.0 -p 3000"
+    # 詳細：
+    # 1. bundle install: Gemの依存関係をインストール
+    # 2. rm -f tmp/pids/server.pid: 古いサーバープロセスIDファイルを削除（クリーンスタート）
+    # 3. bin/rails s -b 0.0.0.0 -p 3000: Railsサーバーを起動
+    #    -b 0.0.0.0: すべてのネットワークインターフェースでリッスン（外部アクセス可能）
+    #    -p 3000: ポート3000で起動
+    # 環境変数の設定（コンテナ内でアクセス可能）
+    environment:
+      # データベースの接続情報
+      DB_USER: postgres
+      DB_PASS: postgres
+      DB_HOST: postgres
+      DB_PORT: 5432
+
+    # 依存関係の設定（postgresサービスが起動してからappサービスを起動）
+    depends_on:
+      - postgres
+    # ボリュームマウント設定
+    volumes:
+      - .:/app:delegated
+      - bundle-data:/usr/local/bundle:delegated
+
+  # PostgreSQLデータベースサービスの定義
+  postgres:
+    # 使用するDockerイメージ（PostgreSQLのバージョン16.2）の指定
+    image: postgres:16.2
+    # コンテナの起動時に標準入力を開いたままにする（対話モードで起動）
+    stdin_open: true
+    # コンテナの起動時にターミナルを開いたままにする（対話モードで起動）
+    tty: true
+    # コンテナの起動時に実行するコマンド（常に再起動）
+    restart: always
+    # コンテナのポートフォワーディング設定（ホストの5432番ポートをコンテナのコンテナの5432番ポートに転送）
+    ports:
+      - 5432:5432
+    # 環境変数の設定（PostgreSQLの設定）
+    environment:
+      # PostgreSQLのデータ保存ディレクトリ
+      PGDATA: /var/lib/postgresql/data/pgdata
+      # PostgreSQLのユーザー名
+      POSTGRES_USER: postgres
+      # PostgreSQLのパスワード
+      POSTGRES_PASSWORD: postgres
+      # タイムゾーンの設定
+      TZ: Asia/Tokyo
+    # ボリュームマウント設定
+    volumes:
+      # PostgreSQLのデータ保存ディレクトリをホストのpgsql-dataボリュームにマウント
+      - pgsql-data:/var/lib/postgresql/data:cached
+      # cached: macOS/Windows向けのパフォーマンス最適化オプション
+      #         コンテナ側の変更がホストに若干遅れて反映される
+      # データベースの永続化を実現
+
+# 名前付きボリュームの定義（データの永続化に使用 コンテナを削除してもデータが消えないようにする）
+volumes:
+  # PostgreSQLのデータ保存ディレクトリをホストのpgsql-dataボリュームにマウント
+  pgsql-data:
+  # Rubyのgemを保存するボリューム（コンテナ内の/usr/local/bundleディレクトリをホストのbundle-dataボリュームにマウント）
+  bundle-data:
